@@ -1,0 +1,115 @@
+{
+    "name": "rasuvaeff/idempotency-redis",
+    "description": "Redis storage for rasuvaeff/idempotency: atomic claims and fenced writes in Lua, over ext-redis or predis",
+    "license": "BSD-3-Clause",
+    "type": "library",
+    "keywords": [
+        "idempotency",
+        "redis",
+        "storage"
+    ],
+    "authors": [
+        {
+            "name": "Victor Razuvaev",
+            "email": "rasuvaeff@gmail.com"
+        }
+    ],
+    "homepage": "https://github.com/rasuvaeff/idempotency-redis",
+    "support": {
+        "issues": "https://github.com/rasuvaeff/idempotency-redis/issues",
+        "source": "https://github.com/rasuvaeff/idempotency-redis"
+    },
+    "require": {
+        "php": "8.3 - 8.6",
+        "psr/clock": "^1.0",
+        "rasuvaeff/idempotency": "^0.1"
+    },
+    "require-dev": {
+        "ergebnis/composer-normalize": "^2.51",
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "infection/infection": "^0.35",
+        "maglnet/composer-require-checker": "^4.17",
+        "predis/predis": "^3.8",
+        "rasuvaeff/rector-named-literals": "^1.0",
+        "rasuvaeff/understudy-testo": "^1.0",
+        "rector/rector": "^2.9.2",
+        "roave/backward-compatibility-check": "^8.0",
+        "testo/bridge-infection": "^0.1.6",
+        "testo/testo": "^0.10.25",
+        "vimeo/psalm": "^7.15"
+    },
+    "suggest": {
+        "ext-redis": "Required to use PhpRedisScriptRunner",
+        "predis/predis": "Required to use PredisScriptRunner (^3.8, pure-PHP alternative to ext-redis)"
+    },
+    "autoload": {
+        "psr-4": {
+            "Rasuvaeff\\IdempotencyRedis\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Rasuvaeff\\IdempotencyRedis\\Benchmarks\\": "benchmarks/",
+            "Rasuvaeff\\IdempotencyRedis\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "ergebnis/composer-normalize": true,
+            "infection/extension-installer": true
+        },
+        "platform": {
+            "ext-bcmath": "1.0.0",
+            "ext-intl": "1.0.0"
+        },
+        "policy": {
+            "advisories": {
+                "ignore-id": [
+                    "PKSA-m8t6-hj2n-hhkz",
+                    "PKSA-kg1r-7jcr-ypvg",
+                    "PKSA-f9j7-4qg7-xnh7",
+                    "PKSA-b567-hr8h-6y87"
+                ]
+            }
+        },
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-master": "0.1.x-dev"
+        },
+        "skills": {
+            "source": "resources/skills"
+        }
+    },
+    "scripts": {
+        "bc-check": "roave-backward-compatibility-check",
+        "bench": "testo --suite=Benchmarks -vv",
+        "build": [
+            "@composer validate --strict",
+            "@composer normalize --dry-run",
+            "@require-checker",
+            "@cs",
+            "@psalm",
+            "@test"
+        ],
+        "cs": "php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.php",
+        "cs:fix": "php-cs-fixer fix --diff --config=.php-cs-fixer.php",
+        "mutation": "infection --threads=max",
+        "psalm": "psalm --no-cache",
+        "rector": "rector process --dry-run",
+        "rector:fix": "rector process",
+        "release-check": [
+            "@build",
+            "@rector",
+            "@bc-check"
+        ],
+        "require-checker": "composer-require-checker check composer.json",
+        "test": "testo --suite=Unit",
+        "test:coverage": "testo --suite=Unit --coverage --coverage-clover=build/coverage.xml",
+        "test:coverage:ci": "testo --suite=Unit --coverage-clover=build/coverage.xml"
+    },
+    "conflict": {
+        "rasuvaeff/yii3-idempotency-redis": "<2.0"
+    }
+}

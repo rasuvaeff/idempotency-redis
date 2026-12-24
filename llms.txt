@@ -1,0 +1,82 @@
+# idempotency-redis
+
+## Install
+
+```bash
+composer require rasuvaeff/idempotency-redis
+```
+
+Requires `rasuvaeff/idempotency` ^0.1 and a Redis client: `ext-redis`
+(PhpRedisScriptRunner) or `predis/predis` ^2.2 (PredisScriptRunner). Redis 2.6+
+or any Valkey.
+
+## Rules
+
+- No configuration files: construct `RedisIdempotencyStorage` over a runner built
+  on the application's own client. Yii3 wiring lives in
+  `rasuvaeff/yii3-idempotency-redis`.
+- `claimTtlSeconds` must exceed the longest handler runtime: past it the key
+  frees and a duplicate may re-run the effect.
+- Ops: `maxmemory-policy noeviction` + AOF — an evicted or lost hash re-opens
+  the key (duplicate execution).
+- One HASH per key; body stored raw (Redis fields are binary-safe); the key's
+  server-side TTL is the only expiry mechanism (no GC).
+
+## API
+
+### RedisIdempotencyStorage
+
+```php
+use Rasuvaeff\IdempotencyRedis\RedisIdempotencyStorage;
+
+$storage = new RedisIdempotencyStorage(
+    runner: $runner,            // IdempotencyScriptRunner
+    clock: $clock,              // psr/clock
+    keyPrefix: 'idempotency:',  // non-empty
+    claimTtlSeconds: 3600,      // >= 1
+);
+// implements IdempotencyStorage (load/claim/store/release),
+// ClaimedFingerprintProvider (mid-flight 422 vs 409),
+// ClaimedDeadlineProvider (Retry-After on the 409)
+```
+
+- `claim()` returns `null` when the key is taken (in-flight claim or stored
+  record); otherwise an `IdempotencyClaim` carrying a random 32-hex token.
+- `store($claim, $record)` writes only into that claim (token match) or into a
+  free key and returns `true`; `false` = a competitor owns the key, nothing changed.
+- `release($claim)` deletes only that claim; `false` when it is no longer there.
+- The storage keeps no per-request state: one object serves concurrent requests.
+- Throws `UnexpectedRedisReplyException` when a reply has an unreadable shape
+  (the key space is written by something else).
+
+### IdempotencyScriptRunner (interface)
+
+```php
+interface IdempotencyScriptRunner {
+    public function run(string $script, array $keys, array $args): mixed;
+}
+```
+
+### Runners
+
+```php
+use Rasuvaeff\IdempotencyRedis\Redis\PhpRedisScriptRunner;   // ext-redis
+use Rasuvaeff\IdempotencyRedis\Redis\PredisScriptRunner;     // predis
+
+new PhpRedisScriptRunner(new \Redis());        // connected
+new PredisScriptRunner($predisClient);
+```
+
+Both send EVALSHA first and fall back to EVAL on NOSCRIPT (loading the script
+cache).
+
+### Constructor
+
+```php
+new RedisIdempotencyStorage(
+    runner: $runner,          // IdempotencyScriptRunner
+    clock: $clock,            // PSR-20
+    keyPrefix: 'idempotency:',
+    claimTtlSeconds: 3600,
+);
+```
