@@ -38,6 +38,9 @@
         "testo/testo": "^0.10.25",
         "vimeo/psalm": "^7.15"
     },
+    "conflict": {
+        "rasuvaeff/yii3-idempotency-redis": "<2.0"
+    },
     "suggest": {
         "ext-redis": "Required to use PhpRedisScriptRunner",
         "predis/predis": "Required to use PredisScriptRunner (^3.8, pure-PHP alternative to ext-redis)"
@@ -108,8 +111,5 @@
         "test": "testo --suite=Unit",
         "test:coverage": "testo --suite=Unit --coverage --coverage-clover=build/coverage.xml",
         "test:coverage:ci": "testo --suite=Unit --coverage-clover=build/coverage.xml"
-    },
-    "conflict": {
-        "rasuvaeff/yii3-idempotency-redis": "<2.0"
     }
 }
