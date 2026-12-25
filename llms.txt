@@ -6,7 +6,7 @@
 composer require rasuvaeff/idempotency-redis
 ```
 
-Requires `rasuvaeff/idempotency` ^0.1 and a Redis client: `ext-redis`
+Requires `rasuvaeff/idempotency` ^1.0 and a Redis client: `ext-redis`
 (PhpRedisScriptRunner) or `predis/predis` ^2.2 (PredisScriptRunner). Redis 2.6+
 or any Valkey.
 

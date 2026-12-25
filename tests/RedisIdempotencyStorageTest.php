@@ -441,6 +441,26 @@ final class RedisIdempotencyStorageTest
         $storage->load($this->key());
     }
 
+    public function loadRejectsAnEmptyFingerprint(): void
+    {
+        $storage = $this->storage(runner: $this->runnerReturning([
+            'fingerprint', '',
+            'status_code', '201',
+            'headers', '{}',
+            'body', 'x',
+            'expires_at', '2000',
+            'claimed', '0',
+        ]));
+
+        try {
+            $storage->load($this->key());
+            Assert::fail('Expected UnexpectedRedisReplyException');
+        } catch (UnexpectedRedisReplyException $e) {
+            Assert::same($e->getMessage(), 'Invalid fingerprint in Redis row: Fingerprint hash must not be empty');
+            Assert::instanceOf($e->getPrevious(), \InvalidArgumentException::class);
+        }
+    }
+
     public function loadRejectsABrokenHeadersJson(): void
     {
         $storage = $this->storage(runner: $this->runnerReturning([
@@ -563,6 +583,16 @@ final class RedisIdempotencyStorageTest
     public function claimedFingerprintRejectsAGarbageReply(): void
     {
         $storage = $this->storage(runner: $this->runnerReturning(['nested']));
+
+        Expect::exception(UnexpectedRedisReplyException::class)
+            ->withMessageContaining('Unexpected Redis reply shape for a claimed fingerprint');
+
+        $storage->claimedFingerprint($this->key());
+    }
+
+    public function claimedFingerprintRejectsAnEmptyReply(): void
+    {
+        $storage = $this->storage(runner: $this->runnerReturning(''));
 
         Expect::exception(UnexpectedRedisReplyException::class)
             ->withMessageContaining('Unexpected Redis reply shape for a claimed fingerprint');
