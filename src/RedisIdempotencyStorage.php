@@ -190,7 +190,7 @@ final readonly class RedisIdempotencyStorage implements IdempotencyStorage, Clai
             return null;
         }
 
-        if (!\is_string($reply)) {
+        if (!\is_string($reply) || $reply === '') {
             throw new UnexpectedRedisReplyException('Unexpected Redis reply shape for a claimed fingerprint');
         }
 
@@ -265,7 +265,11 @@ final readonly class RedisIdempotencyStorage implements IdempotencyStorage, Clai
      */
     private function restoreFingerprint(array $fields): IdempotencyFingerprint
     {
-        return new IdempotencyFingerprint($this->stringField($fields, 'fingerprint'));
+        try {
+            return new IdempotencyFingerprint($this->stringField($fields, 'fingerprint'));
+        } catch (\InvalidArgumentException $e) {
+            throw new UnexpectedRedisReplyException(sprintf('Invalid fingerprint in Redis row: %s', $e->getMessage()), $e->getCode(), previous: $e);
+        }
     }
 
     /**

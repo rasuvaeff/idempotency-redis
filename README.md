@@ -20,7 +20,7 @@ handlers, and the server's own key expiry standing in for a garbage collector.
 ## Requirements
 
 - PHP 8.3 – 8.6
-- `rasuvaeff/idempotency` ^0.1
+- `rasuvaeff/idempotency` ^1.0
 - `psr/clock` ^1.0
 - A Redis client, either one of:
   - `ext-redis` (phpredis) → `PhpRedisScriptRunner`
