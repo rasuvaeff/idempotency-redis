@@ -6,6 +6,7 @@ namespace Rasuvaeff\IdempotencyRedis\Tests\Redis;
 
 use Predis\ClientInterface;
 use Predis\Command\RawCommand;
+use Predis\Response\Error;
 use Predis\Response\ServerException;
 use Rasuvaeff\IdempotencyRedis\Redis\PredisScriptRunner;
 use Rasuvaeff\Understudy\Arg;
@@ -86,7 +87,24 @@ final class PredisScriptRunnerTest
         $runner->run('return 1', ['idempotency:k'], []);
     }
 
-    private function client(mixed $reply, ?string $evalshaError = null): ClientInterface
+    public function anErrorReturnedInsteadOfThrownIsHandledTheSameWay(): void
+    {
+        $client = $this->client(reply: 1, evalshaError: 'NOSCRIPT No matching script. Please use EVAL.', throws: false);
+
+        Assert::same((new PredisScriptRunner($client))->run('return 1', ['idempotency:k'], []), 1);
+        Assert::same(array_column($this->executedCommands($client), 0), ['EVALSHA', 'EVAL']);
+    }
+
+    public function anotherReturnedErrorIsThrown(): void
+    {
+        $client = $this->client(reply: 1, evalshaError: 'ERR Error running script', throws: false);
+
+        Expect::exception(ServerException::class)->withMessageContaining('Error running script');
+
+        (new PredisScriptRunner($client))->run('return 1', ['idempotency:k'], []);
+    }
+
+    private function client(mixed $reply, ?string $evalshaError = null, bool $throws = true): ClientInterface
     {
         $client = Understudy::for(ClientInterface::class);
         when(fn() => $client->createCommand(Arg::any(), Arg::any()))
@@ -96,8 +114,10 @@ final class PredisScriptRunnerTest
 
         if ($evalshaError === null) {
             when($evalsha)->returns($reply);
-        } else {
+        } elseif ($throws) {
             when($evalsha)->throws(new ServerException($evalshaError));
+        } else {
+            when($evalsha)->returns(new Error($evalshaError));
         }
         when($eval)->returns($reply);
 

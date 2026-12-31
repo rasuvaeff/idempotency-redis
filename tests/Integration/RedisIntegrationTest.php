@@ -82,6 +82,24 @@ final class RedisIntegrationTest
         Assert::same($loaded->fingerprint->hash, self::FINGERPRINT);
     }
 
+    public function anExpiredRecordTheServerStillHoldsFreesTheKey(): void
+    {
+        if (!$this->ready()) {
+            return;
+        }
+
+        $key = $this->key('expired');
+        // already expired: the hash stays for the shortest TTL, one second
+        $this->storage->store($this->claimed($this->storage, $key), $this->record($key, expiresIn: -5));
+
+        Assert::null($this->storage->load($key));
+        Assert::instanceOf($this->storage->claim($key, $this->fingerprint()), IdempotencyClaim::class);
+        // the new claim is a claim, not a mix with the record it replaced
+        Assert::null($this->storage->load($key));
+        Assert::notNull($this->storage->claimedDeadline($key));
+        Assert::null($this->storage->claim($key, $this->fingerprint()));
+    }
+
     public function onlyOneOfTwoCompetingClaimsWins(): void
     {
         if (!$this->ready()) {

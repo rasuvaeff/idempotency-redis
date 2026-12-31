@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rasuvaeff\IdempotencyRedis\Redis;
 
 use Predis\ClientInterface;
+use Predis\Response\ErrorInterface;
 use Predis\Response\ServerException;
 use Rasuvaeff\IdempotencyRedis\IdempotencyScriptRunner;
 
@@ -30,17 +31,31 @@ final readonly class PredisScriptRunner implements IdempotencyScriptRunner
         // magic eval()/evalsha() @method annotations are not resolvable by
         // psalm across every supported predis release.
         try {
-            return $this->client->executeCommand(
-                $this->client->createCommand('EVALSHA', [sha1($script), count($keys), ...$keys, ...$args]),
-            );
+            return $this->execute('EVALSHA', [sha1($script), count($keys), ...$keys, ...$args]);
         } catch (ServerException $e) {
             if ($e->getErrorType() !== 'NOSCRIPT') {
                 throw $e;
             }
 
-            return $this->client->executeCommand(
-                $this->client->createCommand('EVAL', [$script, count($keys), ...$keys, ...$args]),
-            );
+            return $this->execute('EVAL', [$script, count($keys), ...$keys, ...$args]);
         }
+    }
+
+    /**
+     * A client built with `exceptions => false` returns the error of the server
+     * instead of throwing it.
+     *
+     * @param list<string|int> $arguments
+     */
+    private function execute(string $command, array $arguments): mixed
+    {
+        /** @var mixed $reply */
+        $reply = $this->client->executeCommand($this->client->createCommand($command, $arguments));
+
+        if ($reply instanceof ErrorInterface) {
+            throw new ServerException($reply->getMessage());
+        }
+
+        return $reply;
     }
 }

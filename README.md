@@ -26,7 +26,7 @@ handlers, and the server's own key expiry standing in for a garbage collector.
   - `ext-redis` (phpredis) → `PhpRedisScriptRunner`
   - `predis/predis` ^2.2 → `PredisScriptRunner` (pure PHP)
 
-Works against Redis 2.6+ (Lua `EVAL`) and any Valkey.
+Works against Redis 4.0+ (Lua `EVAL`) and any Valkey.
 
 ## Installation
 
@@ -67,7 +67,7 @@ instead: it requires this package and binds the storage from `params`.
 
 | Aspect | Behaviour |
 |---|---|
-| Data model | One HASH per key: claim fields (`fingerprint`, `claimed`, `claim_token`, `claim_deadline`) while in flight, record fields (`status_code`, `headers` JSON, raw `body`, `expires_at`) once stored |
+| Data model | One HASH per key: claim fields (`fingerprint`, `claimed`, `claim_token`, `claim_deadline`) while in flight, record fields (`status_code`, `headers` JSON (base64 values when one is not UTF-8), raw `body`, `expires_at`) once stored |
 | Atomicity | `claim()` / `store()` / `release()` each run as exactly one Lua script — the check and the write never interleave with another client |
 | Ownership | A random token per claim, returned inside `IdempotencyClaim`: `store()` writes only into the claim it is handed, `release()` deletes only that claim. The storage keeps no per-request state, so one object can serve concurrent requests |
 | Zombie fence | A handler that outlives its claim TTL cannot overwrite a competitor's newer record or delete their claim — the token matches nothing, and `store()` / `release()` answer `false` |

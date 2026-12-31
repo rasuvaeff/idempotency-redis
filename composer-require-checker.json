@@ -1,6 +1,7 @@
 {
     "symbol-whitelist": [
         "Predis\\ClientInterface",
+        "Predis\\Response\\ErrorInterface",
         "Predis\\Response\\ServerException",
         "Redis"
     ],

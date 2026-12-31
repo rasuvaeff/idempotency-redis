@@ -27,7 +27,7 @@ ownership-токен, фенсирующий зомби-обработчики, 
   - `ext-redis` (phpredis) → `PhpRedisScriptRunner`
   - `predis/predis` ^2.2 → `PredisScriptRunner` (чистый PHP)
 
-Работает с Redis 2.6+ (Lua `EVAL`) и любым Valkey.
+Работает с Redis 4.0+ (Lua `EVAL`) и любым Valkey.
 
 ## Установка
 
@@ -68,7 +68,7 @@ $runner = new PhpRedisScriptRunner($redis); // подключённый \Redis
 
 | Аспект | Поведение |
 |---|---|
-| Модель данных | Один HASH на ключ: поля claim (`fingerprint`, `claimed`, `claim_token`, `claim_deadline`) во время обработки, поля записи (`status_code`, `headers` JSON, сырой `body`, `expires_at`) после сохранения |
+| Модель данных | Один HASH на ключ: поля claim (`fingerprint`, `claimed`, `claim_token`, `claim_deadline`) во время обработки, поля записи (`status_code`, `headers` JSON (значения в base64, если одно из них не в UTF-8), сырой `body`, `expires_at`) после сохранения |
 | Атомарность | `claim()` / `store()` / `release()` — каждый ровно один Lua-скрипт: проверка и запись не перемежаются с другим клиентом |
 | Владение | Случайный токен на каждый claim, возвращается внутри `IdempotencyClaim`: `store()` пишет только в переданный claim, `release()` удаляет только его. Хранилище не держит состояния запроса, поэтому один объект обслуживает одновременные запросы |
 | Зомби-фенс | Обработчик, переживший TTL своего claim, не может перезаписать запись конкурента или удалить его claim — токен уже ничего не находит, а `store()` / `release()` отвечают `false` |
