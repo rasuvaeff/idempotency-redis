@@ -42,6 +42,8 @@ final readonly class RedisIdempotencyStorage implements IdempotencyStorage, Clai
 {
     private const int MIN_CLAIM_TTL_SECONDS = 1;
 
+    private const string HEADERS_BASE64 = 'base64';
+
     private const int TOKEN_BYTES = 16;
 
     private string $keyPrefix;
@@ -89,7 +91,7 @@ final readonly class RedisIdempotencyStorage implements IdempotencyStorage, Clai
             return null;
         }
 
-        return IdempotencyRecord::restore(
+        $record = IdempotencyRecord::restore(
             key: $key,
             fingerprint: $this->restoreFingerprint($fields),
             response: new IdempotencyResponse(
@@ -99,6 +101,9 @@ final readonly class RedisIdempotencyStorage implements IdempotencyStorage, Clai
             ),
             expiresAt: $this->restoreExpiresAt($fields),
         );
+
+        // the key TTL is counted in whole seconds and may outlive the record
+        return $record->isExpired($this->clock) ? null : $record;
     }
 
     #[\Override]
@@ -115,6 +120,7 @@ final readonly class RedisIdempotencyStorage implements IdempotencyStorage, Clai
             $token,
             (string) $deadline,
             (string) $this->claimTtlSeconds,
+            (string) $this->clock->now()->getTimestamp(),
         ]);
 
         if ($this->intReply($reply, 'claim') !== 1) {
@@ -143,7 +149,7 @@ final readonly class RedisIdempotencyStorage implements IdempotencyStorage, Clai
         // (the expires_at field governs) and the server drops it right after.
         $ttlSeconds = max(1, $record->expiresAt->getTimestamp() - $this->clock->now()->getTimestamp());
 
-        $headers = json_encode(value: $record->response->headers, flags: \JSON_THROW_ON_ERROR);
+        $headers = $this->encodeHeaders($record->response->headers);
 
         /** @var mixed $reply */
         $reply = $this->runner->run(LuaScripts::STORE, [$this->hashKey($record->key)], [
@@ -207,11 +213,31 @@ final readonly class RedisIdempotencyStorage implements IdempotencyStorage, Clai
             return null;
         }
 
-        if (!\is_string($reply) && !\is_int($reply)) {
+        if (!\is_int($reply) && (!\is_string($reply) || preg_match('/^\d+\z/', $reply) !== 1)) {
             throw new UnexpectedRedisReplyException('Unexpected Redis reply shape for a claimed deadline');
         }
 
         return new \DateTimeImmutable(sprintf('@%d', (int) $reply));
+    }
+
+    /**
+     * JSON holds valid UTF-8 only, and a header value may be any bytes: a file
+     * name in Latin-1, for one. Failing here would lose the response of a
+     * request whose side effects are committed, so such headers go in as
+     * base64 inside a JSON list, a shape plain headers never have.
+     *
+     * @param array<string, list<string>> $headers
+     */
+    private function encodeHeaders(array $headers): string
+    {
+        try {
+            return json_encode(value: $headers, flags: \JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return json_encode(
+                value: [self::HEADERS_BASE64, array_map(static fn(array $values): array => array_map(base64_encode(...), $values), $headers)],
+                flags: \JSON_THROW_ON_ERROR,
+            );
+        }
     }
 
     /**
@@ -288,7 +314,25 @@ final readonly class RedisIdempotencyStorage implements IdempotencyStorage, Clai
             throw new UnexpectedRedisReplyException(sprintf('Invalid headers JSON in Redis row: %s', $e->getMessage()), $e->getCode(), previous: $e);
         }
 
-        return $this->validateHeaders($decoded);
+        if (!\is_array($decoded) || !array_is_list($decoded) || ($decoded[0] ?? null) !== self::HEADERS_BASE64) {
+            return $this->validateHeaders($decoded);
+        }
+
+        return array_map(
+            fn(array $values): array => array_map($this->decodeHeaderValue(...), $values),
+            $this->validateHeaders($decoded[1] ?? null),
+        );
+    }
+
+    private function decodeHeaderValue(string $value): string
+    {
+        $decoded = base64_decode($value, strict: true);
+
+        if ($decoded === false) {
+            throw new UnexpectedRedisReplyException('Invalid base64 in the headers of a Redis row');
+        }
+
+        return $decoded;
     }
 
     /**

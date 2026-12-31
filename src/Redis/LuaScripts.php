@@ -40,7 +40,11 @@ final class LuaScripts
 
     /**
      * KEYS[1] = hash, ARGV[1] = fingerprint, ARGV[2] = claim token,
-     * ARGV[3] = claim deadline (epoch seconds), ARGV[4] = claim TTL seconds.
+     * ARGV[3] = claim deadline (epoch seconds), ARGV[4] = claim TTL seconds,
+     * ARGV[5] = now (epoch seconds).
+     *
+     * A record that reached its `expires_at` frees the key: the TTL is counted
+     * in whole seconds, so the server may drop the hash up to a second later.
      *
      * Returns 1 when the claim was taken, 0 when the key is taken — an
      * in-flight claim or a stored record; the middleware tells the two apart
@@ -48,7 +52,11 @@ final class LuaScripts
      */
     public const string CLAIM = <<<'LUA'
         if redis.call('EXISTS', KEYS[1]) == 1 then
-            return 0
+            local expiresAt = tonumber(redis.call('HGET', KEYS[1], 'expires_at') or '')
+            if redis.call('HGET', KEYS[1], 'claimed') ~= '0' or not expiresAt or expiresAt > tonumber(ARGV[5]) then
+                return 0
+            end
+            redis.call('DEL', KEYS[1])
         end
         redis.call('HSET', KEYS[1],
             'fingerprint', ARGV[1],

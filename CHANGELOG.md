@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — 2026-12-31
+
+- **Fixed:** a response with a header value that is not UTF-8, such as a file name in Latin-1, was never stored, and once the claim expired a retry ran the handler again. Such headers are stored as base64 and replayed byte for byte. Hashes with other headers look as before; a version older than this one cannot read the new ones (#5).
+- **Fixed:** with a Predis client built with `exceptions => false` the fallback to `EVAL` never ran, and every request failed until something else had loaded the scripts (#5).
+- **Fixed:** a record past its `expiresAt` was still returned by `load()` for up to a second. It is absent now, and `claim()` takes the key (#5).
+- **Fixed:** `claimedDeadline()` read a deadline that is not a number as 1970; it throws `UnexpectedRedisReplyException` (#5).
+- Documentation: the scripts need Redis 4.0, not 2.6: they call `HSET` with several fields.
+
 ## 0.2.0 — 2026-12-25
 
 See UPGRADE.md.

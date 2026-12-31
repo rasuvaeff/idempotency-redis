@@ -18,6 +18,7 @@ use Rasuvaeff\Understudy\Invocation;
 use Rasuvaeff\Understudy\Understudy;
 use Testo\Assert;
 use Testo\Codecov\Covers;
+use Testo\Data\DataProvider;
 use Testo\Expect;
 use Testo\Lifecycle\BeforeTest;
 use Testo\Test;
@@ -84,6 +85,7 @@ final class RedisIdempotencyStorageTest
         // the deadline and the TTL the claim was taken with
         Assert::same($call->args[2][2], (string) ($this->clock->now()->getTimestamp() + 120));
         Assert::same($call->args[2][3], '120');
+        Assert::same($call->args[2][4], (string) $this->clock->now()->getTimestamp());
     }
 
     public function claimGeneratesADistinctTokenPerClaim(): void
@@ -359,6 +361,46 @@ final class RedisIdempotencyStorageTest
         Assert::same($record->expiresAt->getTimestamp(), $expiresAt->getTimestamp());
     }
 
+    public function loadReturnsNullForARecordThatReachedItsExpiry(): void
+    {
+        Assert::null($this->storage(runner: $this->runnerReturning($this->fields('{}', expiresIn: 0)))->load($this->key()));
+        Assert::notNull($this->storage(runner: $this->runnerReturning($this->fields('{}', expiresIn: 1)))->load($this->key()));
+    }
+
+    public function headersJsonCannotHoldAreStoredAsBase64AndReadBack(): void
+    {
+        $headers = ['Content-Disposition' => ["attachment; filename=\"caf\xE9.pdf\"", 'plain'], 'X-Id' => ['42']];
+        $runner = $this->runnerReturning(1);
+        $record = $this->record(expiresIn: 600);
+
+        $this->storage(runner: $runner)->store($this->claimOf('token'), IdempotencyRecord::restore(
+            key: $record->key,
+            fingerprint: $record->fingerprint,
+            response: new IdempotencyResponse(statusCode: 201, headers: $headers, body: 'pdf'),
+            expiresAt: $record->expiresAt,
+        ));
+
+        $json = $this->singleCall($runner)->args[2][3];
+        Assert::same($json, json_encode(['base64', ['Content-Disposition' => [base64_encode("attachment; filename=\"caf\xE9.pdf\""), 'cGxhaW4='], 'X-Id' => ['NDI=']]], \JSON_THROW_ON_ERROR));
+        Assert::same($this->storage(runner: $this->runnerReturning($this->fields($json)))->load($this->key())?->response->headers, $headers);
+    }
+
+    #[DataProvider('brokenBase64HeadersProvider')]
+    public function loadRejectsBrokenBase64Headers(string $json, string $message): void
+    {
+        Expect::exception(UnexpectedRedisReplyException::class)->withMessageContaining($message);
+
+        $this->storage(runner: $this->runnerReturning($this->fields($json)))->load($this->key());
+    }
+
+    public static function brokenBase64HeadersProvider(): iterable
+    {
+        yield 'another encoding' => ['["gzip",{"X":["YQ=="]}]', 'not an object'];
+        yield 'no headers' => ['["base64"]', 'not an object'];
+        yield 'a broken value' => ['["base64",{"X":["%%%"]}]', 'Invalid base64 in the headers'];
+        yield 'a value of another type' => ['["base64",{"X":[1]}]', 'non-string value'];
+    }
+
     public function loadRejectsANonArrayReply(): void
     {
         $storage = $this->storage(runner: $this->runnerReturning('garbage'));
@@ -629,14 +671,24 @@ final class RedisIdempotencyStorageTest
         Assert::null($storage->claimedDeadline($this->key()));
     }
 
-    public function claimedDeadlineRejectsAGarbageReply(): void
+    #[DataProvider('garbageDeadlineProvider')]
+    public function claimedDeadlineRejectsAGarbageReply(mixed $reply): void
     {
-        $storage = $this->storage(runner: $this->runnerReturning(1.5));
+        $storage = $this->storage(runner: $this->runnerReturning($reply));
 
         Expect::exception(UnexpectedRedisReplyException::class)
             ->withMessageContaining('Unexpected Redis reply shape for a claimed deadline');
 
         $storage->claimedDeadline($this->key());
+    }
+
+    public static function garbageDeadlineProvider(): iterable
+    {
+        yield 'a fraction' => [1.5];
+        yield 'a word' => ['soon'];
+        yield 'a number after a word' => ['in 60'];
+        yield 'nothing' => [''];
+        yield 'a list' => [[1]];
     }
 
     public function usesACustomKeyPrefix(): void
@@ -660,6 +712,21 @@ final class RedisIdempotencyStorageTest
             keyPrefix: $keyPrefix,
             claimTtlSeconds: $claimTtlSeconds,
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function fields(string $headers, int $expiresIn = 600): array
+    {
+        return [
+            'fingerprint', str_repeat('a', 64),
+            'status_code', '201',
+            'headers', $headers,
+            'body', 'created',
+            'expires_at', (string) ($this->clock->now()->getTimestamp() + $expiresIn),
+            'claimed', '0',
+        ];
     }
 
     private function runnerReturning(mixed $reply): IdempotencyScriptRunner
