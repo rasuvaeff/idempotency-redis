@@ -87,8 +87,11 @@ Or with Make: `make build`, `make cs-fix`, `make psalm`, `make test`,
   explicit types.
 - `examples/` is part of the public contract: keep scripts runnable and update
   `examples/README.md` when example usage changes.
-- **CI workflows are SHA-pinned.** Every `uses:` references a 40-char commit
-  SHA with a `# vN` trailing comment. Never revert to floating `@vN` tags.
+- **CI steps live in [`rasuvaeff/ci`](https://github.com/rasuvaeff/ci).** The
+  workflows here keep the jobs, their names and the PHP matrix, and call
+  `rasuvaeff/ci/<action>@v1`. Fix a step there, not here. Job names are
+  required checks and `release.yml` looks them up: do not rename them. Any
+  other `uses:` must reference a 40-char commit SHA with a `# vN` comment.
   Verify with `zizmor --persona=auditor .github/`.
 
 ## When you finish
